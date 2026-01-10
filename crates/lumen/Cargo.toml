@@ -1,0 +1,23 @@
+[package]
+name = "lumen"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "A beautiful, high-performance terminal emulator for Windows"
+
+[[bin]]
+name = "lumen"
+path = "src/main.rs"
+
+[dependencies]
+lumen-core = { workspace = true }
+lumen-renderer = { workspace = true }
+lumen-renderer-skia = { workspace = true }
+lumen-ui = { workspace = true }
+lumen-terminal = { workspace = true }
+lumen-system = { workspace = true }
+
+anyhow = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }

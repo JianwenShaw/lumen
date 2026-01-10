@@ -1,8 +1,8 @@
 //! Skia 渲染器实现
 
-use super::{Color, FontConfig, RenderContext, Renderer};
-use crate::ui::NativeWindowHandle;
-use anyhow::{Context, Result, bail};
+use anyhow::{bail, Context, Result};
+use lumen_core::Color;
+use lumen_renderer::{FontConfig, NativeWindowHandle, RenderContext, Renderer};
 use skia_safe::surfaces;
 use skia_safe::{Font, Paint, Rect, Surface};
 

@@ -3,6 +3,7 @@
 //! 这个模块定义了窗口后端的抽象接口，可以切换 winit/windows-rs
 
 use anyhow::Result;
+use lumen_renderer::NativeWindowHandle;
 
 pub mod input;
 pub mod tabstrip;
@@ -121,17 +122,4 @@ pub trait WindowBackend: Sized {
     fn run<F>(self, event_handler: F) -> Result<()>
     where
         F: FnMut(WindowEvent) -> EventResponse + 'static;
-}
-
-/// 原生窗口句柄
-///
-/// 封装不同平台的窗口句柄，用于创建渲染上下文
-pub enum NativeWindowHandle {
-    /// Windows HWND
-    #[cfg(target_os = "windows")]
-    Windows(isize),
-
-    /// 其他平台...
-    #[allow(dead_code)]
-    Unsupported,
 }

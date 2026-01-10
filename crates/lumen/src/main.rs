@@ -1,12 +1,14 @@
 //! Lumen Terminal - 主程序入口
 
 use anyhow::Result;
-use lumen::{
-    renderer::{Color, RenderContext, Renderer, SkiaRenderer},
-    ui::{EventResponse, WinitBackend, WindowBackend, WindowEvent},
-    utils::metrics::FrameMetrics,
-};
+use lumen_core::Color;
+use lumen_renderer::{RenderContext, Renderer};
+use lumen_renderer_skia::SkiaRenderer;
+use lumen_ui::{EventResponse, WinitBackend, WindowBackend, WindowEvent};
 use std::sync::{Arc, Mutex};
+
+mod utils;
+use utils::metrics::FrameMetrics;
 
 fn main() -> Result<()> {
     // 初始化日志

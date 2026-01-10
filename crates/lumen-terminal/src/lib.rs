@@ -1,6 +1,7 @@
 //! 终端层抽象
 
 use anyhow::Result;
+use lumen_core::Color;
 
 pub mod grid;
 pub mod cursor;
@@ -37,8 +38,8 @@ pub trait GridContent {
 #[derive(Debug, Clone)]
 pub struct Cell {
     pub character: char,
-    pub fg_color: crate::renderer::Color,
-    pub bg_color: crate::renderer::Color,
+    pub fg_color: Color,
+    pub bg_color: Color,
     pub bold: bool,
     pub italic: bool,
 }

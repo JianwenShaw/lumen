@@ -1,10 +1,10 @@
 //! Winit 窗口后端实现
 
 use super::{
-    EventResponse, Key, KeyCode, Modifiers, MouseButton, NativeWindowHandle, WindowBackend,
-    WindowEvent,
+    EventResponse, Key, KeyCode, Modifiers, MouseButton, WindowBackend, WindowEvent,
 };
 use anyhow::{Context, Result};
+use lumen_renderer::NativeWindowHandle;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::sync::{Arc, Mutex};
 use winit::{

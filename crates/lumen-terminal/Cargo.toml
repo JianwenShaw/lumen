@@ -1,0 +1,11 @@
+[package]
+name = "lumen-terminal"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+lumen-core = { workspace = true }
+alacritty_terminal = { workspace = true }
+anyhow = { workspace = true }

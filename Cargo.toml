@@ -1,22 +1,40 @@
-[package]
-name = "lumen"
+[workspace]
+members = [
+    "crates/lumen-core",
+    "crates/lumen-renderer",
+    "crates/lumen-renderer-skia",
+    "crates/lumen-terminal",
+    "crates/lumen-ui",
+    "crates/lumen-system",
+    "crates/lumen",
+]
+resolver = "2"
+
+[workspace.package]
 version = "0.1.0"
 edition = "2024"
 authors = ["Lumen Team"]
-description = "A beautiful, high-performance terminal emulator for Windows"
+license = "MIT"
 
-[dependencies]
+# 共享依赖版本
+[workspace.dependencies]
+anyhow = "1.0"
+thiserror = "2.0"
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tokio = { version = "1.49", features = ["full"] }
+
 # 渲染引擎
 skia-safe = { version = "0.91", features = ["textlayout", "gpu", "d3d"] }
 
-# 窗口管理 (可替换)
+# 窗口管理
 winit = "0.30"
 raw-window-handle = "0.6"
 
 # 终端模拟器
 alacritty_terminal = "0.25"
 
-# Windows API (用于高级特性)
+# Windows API
 windows = { version = "0.62", features = [
     "Win32_UI_WindowsAndMessaging",
     "Win32_Graphics_Gdi",
@@ -26,22 +44,19 @@ windows = { version = "0.62", features = [
     "Win32_System_Threading",
 ] }
 
-# 异步运行时
-tokio = { version = "1.49", features = ["full"] }
-
-# 日志系统
-tracing = "0.1.44"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-
-# 工具库
-anyhow = "1.0"
-thiserror = "2.0"
+# 内部crate依赖
+lumen-core = { path = "crates/lumen-core" }
+lumen-renderer = { path = "crates/lumen-renderer" }
+lumen-renderer-skia = { path = "crates/lumen-renderer-skia" }
+lumen-terminal = { path = "crates/lumen-terminal" }
+lumen-ui = { path = "crates/lumen-ui" }
+lumen-system = { path = "crates/lumen-system" }
 
 [profile.release]
 opt-level = 3
-lto = true
-codegen-units = 1
+lto = "thin"       # 对多crate使用thin LTO
+codegen-units = 16 # 并行编译
 strip = true
 
 [profile.dev]
-opt-level = 1 # 加速开发构建
+opt-level = 1
