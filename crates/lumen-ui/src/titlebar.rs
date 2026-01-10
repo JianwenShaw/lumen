@@ -222,55 +222,112 @@ where
 
         // 悬停时显示符号
         if is_hovered || is_pressed {
-            let symbol_color = Color::rgb(70, 40, 40);
+            let symbol_color = Color::rgba(70, 40, 40, 180);
             let center_x = x + BUTTON_SIZE / 2.0;
             let center_y = y + BUTTON_SIZE / 2.0;
-            let size = 6.0;
+            let line_width = 1.2;
+            let size = 5.0;
 
             match button {
                 TitlebarButton::Close => {
-                    // × 符号（简化为两条对角线）
-                    // 这里简化实现，实际可以用更好的方式绘制
-                    renderer.draw_rect(
-                        center_x - size / 2.0,
-                        center_y - 0.8,
-                        size,
-                        1.6,
+                    // × 符号 - 两条对角线
+                    // 左上到右下
+                    let offset = size / 2.0;
+                    renderer.draw_line(
+                        center_x - offset,
+                        center_y - offset,
+                        center_x + offset,
+                        center_y + offset,
+                        line_width,
+                        symbol_color,
+                    );
+                    // 右上到左下
+                    renderer.draw_line(
+                        center_x + offset,
+                        center_y - offset,
+                        center_x - offset,
+                        center_y + offset,
+                        line_width,
                         symbol_color,
                     );
                 }
                 TitlebarButton::Minimize => {
-                    // - 符号
+                    // - 符号 - 水平线
                     renderer.draw_rect(
                         center_x - size / 2.0,
-                        center_y - 0.8,
+                        center_y - line_width / 2.0,
                         size,
-                        1.6,
+                        line_width,
                         symbol_color,
                     );
                 }
                 TitlebarButton::Maximize => {
-                    // ⬌ 符号（两个三角形，简化为矩形）
+                    // ⬌ 符号 - 两个相对的箭头或全屏图标
+                    // 绘制四个角的小L形
+                    let corner_size = 2.5;
+
+                    
+                    // 左上角
                     renderer.draw_rect(
                         center_x - size / 2.0,
                         center_y - size / 2.0,
-                        size,
-                        size,
-                        Color::rgba(70, 40, 40, 0),
-                    );
-                    // 绘制边框
-                    renderer.draw_rect(
-                        center_x - size / 2.0,
-                        center_y - size / 2.0,
-                        size,
-                        1.6,
+                        corner_size,
+                        line_width,
                         symbol_color,
                     );
                     renderer.draw_rect(
                         center_x - size / 2.0,
-                        center_y + size / 2.0 - 1.6,
-                        size,
-                        1.6,
+                        center_y - size / 2.0,
+                        line_width,
+                        corner_size,
+                        symbol_color,
+                    );
+                    
+                    // 右上角
+                    renderer.draw_rect(
+                        center_x + size / 2.0 - corner_size,
+                        center_y - size / 2.0,
+                        corner_size,
+                        line_width,
+                        symbol_color,
+                    );
+                    renderer.draw_rect(
+                        center_x + size / 2.0 - line_width,
+                        center_y - size / 2.0,
+                        line_width,
+                        corner_size,
+                        symbol_color,
+                    );
+                    
+                    // 左下角
+                    renderer.draw_rect(
+                        center_x - size / 2.0,
+                        center_y + size / 2.0 - line_width,
+                        corner_size,
+                        line_width,
+                        symbol_color,
+                    );
+                    renderer.draw_rect(
+                        center_x - size / 2.0,
+                        center_y + size / 2.0 - corner_size,
+                        line_width,
+                        corner_size,
+                        symbol_color,
+                    );
+                    
+                    // 右下角
+                    renderer.draw_rect(
+                        center_x + size / 2.0 - corner_size,
+                        center_y + size / 2.0 - line_width,
+                        corner_size,
+                        line_width,
+                        symbol_color,
+                    );
+                    renderer.draw_rect(
+                        center_x + size / 2.0 - line_width,
+                        center_y + size / 2.0 - corner_size,
+                        line_width,
+                        corner_size,
                         symbol_color,
                     );
                 }

@@ -25,15 +25,35 @@ impl WindowBackend for WinitBackend {
         let window_attributes = WindowAttributes::default()
             .with_title(title)
             .with_inner_size(winit::dpi::PhysicalSize::new(width, height))
-            .with_decorations(false); // 禁用系统装饰栏，使用自定义
+            .with_decorations(false) // 禁用系统装饰栏，使用自定义
+            .with_transparent(true); // 启用透明度支持
 
-        // TODO: winit 0.30+ 推荐在 ApplicationHandler::resumed 中创建窗口
-        // 但这会导致窗口句柄在 new() 返回时不可用，影响渲染器初始化
-        // 需要重构为延迟初始化模式
+        // 在事件循环外创建窗口（保持与渲染器初始化的兼容性）
+        // 注意：这需要在进入事件循环前完成窗口和渲染器的设置
         #[allow(deprecated)]
         let window = event_loop
             .create_window(window_attributes)
             .context("Failed to create window")?;
+
+        // 在Windows上设置圆角窗口
+        #[cfg(target_os = "windows")]
+        if let Ok(handle) = window.window_handle() {
+            if let raw_window_handle::RawWindowHandle::Win32(win32_handle) = handle.as_raw() {
+                use windows::Win32::Foundation::HWND;
+                use windows::Win32::Graphics::Dwm::*;
+                unsafe {
+                    let hwnd = HWND(win32_handle.hwnd.get() as _);
+                    // 设置圆角窗口（Windows 11）
+                    let preference = DWM_WINDOW_CORNER_PREFERENCE(DWMWCP_ROUND.0);
+                    let _ = DwmSetWindowAttribute(
+                        hwnd,
+                        DWMWA_WINDOW_CORNER_PREFERENCE,
+                        &preference as *const _ as _,
+                        std::mem::size_of::<DWM_WINDOW_CORNER_PREFERENCE>() as u32,
+                    );
+                }
+            }
+        }
 
         Ok(Self {
             window: Arc::new(window),
@@ -63,9 +83,27 @@ impl WindowBackend for WinitBackend {
         self.window.set_title(title);
     }
 
-    fn set_transparent(&mut self, _transparent: bool) -> Result<()> {
-        // TODO: 实现透明度设置
-        // 需要配合 DWM API
+    fn set_transparent(&mut self, transparent: bool) -> Result<()> {
+        #[cfg(target_os = "windows")]
+        {
+            if let Ok(handle) = self.window.window_handle() {
+                if let RawWindowHandle::Win32(win32_handle) = handle.as_raw() {
+                    use windows::Win32::Foundation::HWND;
+                    use windows::Win32::Graphics::Dwm::*;
+                    unsafe {
+                        let hwnd = HWND(win32_handle.hwnd.get() as _);
+                        let _ = DwmEnableBlurBehindWindow(
+                            hwnd,
+                            &DWM_BLURBEHIND {
+                                dwFlags: DWM_BB_ENABLE,
+                                fEnable: transparent.into(),
+                                ..Default::default()
+                            },
+                        );
+                    }
+                }
+            }
+        }
         Ok(())
     }
 

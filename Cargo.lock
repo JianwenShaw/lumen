@@ -685,6 +685,7 @@ dependencies = [
  "lumen-core",
  "lumen-renderer",
  "skia-safe",
+ "tracing",
  "windows",
 ]
 
@@ -719,6 +720,7 @@ dependencies = [
  "lumen-core",
  "lumen-renderer",
  "raw-window-handle",
+ "windows",
  "winit",
 ]
 

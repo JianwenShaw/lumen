@@ -15,6 +15,23 @@ pub struct AppConfig {
     pub colors: ColorConfig,
     #[serde(default)]
     pub terminal: TerminalConfig,
+    #[serde(default)]
+    pub renderer: RendererConfig,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RendererConfig {
+    /// 渲染后端: "gpu" 或 "cpu"
+    #[serde(default = "default_renderer_backend")]
+    pub backend: String,
+}
+
+impl Default for RendererConfig {
+    fn default() -> Self {
+        Self {
+            backend: default_renderer_backend(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -137,6 +154,9 @@ fn default_columns() -> u32 {
 fn default_rows() -> u32 {
     24
 }
+fn default_renderer_backend() -> String {
+    "cpu".to_string() // 默认使用CPU渲染，更稳定
+}
 
 impl Default for AppConfig {
     fn default() -> Self {
@@ -145,6 +165,7 @@ impl Default for AppConfig {
             font: FontConfigData::default(),
             colors: ColorConfig::default(),
             terminal: TerminalConfig::default(),
+            renderer: RendererConfig::default(),
         }
     }
 }
@@ -199,6 +220,13 @@ impl AppConfig {
                 "shell = \"powershell.exe\"\n",
                 "columns = 80\n",
                 "rows = 24\n",
+                "\n",
+                "[renderer]\n",
+                "# 渲染后端: \"gpu\" 或 \"cpu\"\n",
+                "# - \"gpu\": 使用GPU加速（Windows: D3D12, macOS: Metal, Linux: Vulkan）\n",
+                "#   注意: GPU模式目前通过回读显示，性能可能不如CPU模式\n",
+                "# - \"cpu\": 使用CPU光栅化（推荐，更稳定）\n",
+                "backend = \"cpu\"\n",
             )
             .to_string()
         })

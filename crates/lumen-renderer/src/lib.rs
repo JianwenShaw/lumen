@@ -50,6 +50,9 @@ pub trait Renderer {
         color: Color,
     );
     
+    /// 绘制线条
+    fn draw_line(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, width: f32, color: Color);
+    
     /// 结束帧渲染并显示到屏幕
     fn end_frame(&mut self) -> Result<()>;
     

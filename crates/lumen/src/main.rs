@@ -3,7 +3,7 @@
 use anyhow::Result;
 use lumen_core::Color;
 use lumen_renderer::{FontConfig, RenderContext, Renderer};
-use lumen_renderer_skia::SkiaRenderer;
+use lumen_renderer_skia::{RenderBackend, SkiaRenderer};
 use lumen_system::config::AppConfig;
 use lumen_ui::{
     EventResponse, TITLEBAR_HEIGHT, TitlebarAction, TitlebarState, WindowBackend, WindowEvent,
@@ -55,6 +55,15 @@ fn main() -> Result<()> {
         font_config.fallback_families
     );
 
+    // 解析渲染后端配置
+    let backend = RenderBackend::parse(&config.renderer.backend)
+        .unwrap_or_else(|| {
+            tracing::warn!("Invalid renderer backend '{}', using CPU", config.renderer.backend);
+            RenderBackend::Cpu
+        });
+
+    tracing::info!("Renderer backend: {}", backend.as_str());
+
     // 创建窗口
     let window = WinitBackend::new("Lumen Terminal", config.window.width, config.window.height)?;
     let window_handle = window.native_handle();
@@ -67,8 +76,8 @@ fn main() -> Result<()> {
         scale_factor: 1.0,
     };
 
-    // 创建渲染器（使用字体配置）
-    let renderer = SkiaRenderer::new_with_font_config(render_context, window_handle, font_config)?;
+    // 创建渲染器（使用字体配置和渲染后端配置）
+    let renderer = SkiaRenderer::new_with_backend(render_context, window_handle, font_config, backend)?;
     #[allow(clippy::arc_with_non_send_sync)]
     let renderer = Arc::new(Mutex::new(renderer));
 
@@ -107,7 +116,7 @@ fn main() -> Result<()> {
                 renderer.clear(Color::rgb(30, 30, 40));
 
                 // 绘制自定义装饰栏
-                let (width, _) = (1200u32, 800u32); // TODO: 获取实际窗口尺寸
+                let (width, _) = window.inner_size().into();
                 render_titlebar(&mut *renderer, width, &titlebar);
 
                 // 绘制内容区域（装饰栏下方）
