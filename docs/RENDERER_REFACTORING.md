@@ -106,13 +106,40 @@ pub fn new_with_backend(
 
 ## 未来改进
 
-要真正发挥 GPU 优势，需要：
+**当前 GPU 渲染状态（已实现 SwapChain 但仍需优化）**:
 
-1. **Windows**: 使用 DXGI SwapChain 直接显示
-2. **macOS**: 使用 Metal Layer 直接显示
-3. **Linux**: 使用 Vulkan SwapChain 或 Wayland 直接显示
+目前 GPU 渲染使用了 DXGI SwapChain 基础设施，但 present 阶段仍需要 GPU→CPU 回读：
 
-这需要绕过 GDI，直接与窗口系统集成，工作量较大但能带来质的提升。
+```
+Skia GPU Surface → CPU Surface (回读) → GDI Bitmap → Window
+```
+
+这比纯 CPU 渲染还慢，因为增加了 GPU 同步开销。
+
+**下一步优化方向**:
+
+要真正发挥 GPU 和 SwapChain 的优势，需要：
+
+1. **GPU-to-GPU 复制**: 将 Skia 渲染的 GPU 纹理直接复制到 SwapChain 的 D3D12 后台缓冲
+
+   - 使用 D3D12 CommandList 复制资源
+   - 避免 CPU 回读，完全在 GPU 上完成
+   - 预期性能：数千 FPS
+
+2. **直接渲染**: 让 Skia 直接渲染到 SwapChain 的后台缓冲资源
+
+   - 需要为每一帧重建 Skia Surface（指向当前 back buffer）
+   - 架构复杂但性能最优
+
+3. **平台特定实现**:
+   - **Windows**: 如上所述的 D3D12 GPU-to-GPU 复制
+   - **macOS**: 使用 Metal Layer 直接显示
+   - **Linux**: 使用 Vulkan SwapChain
+
+**当前建议**:
+
+- 对于稳定性和简单性：使用 CPU 渲染（700+ FPS）
+- 对于实验和未来优化：使用 GPU 渲染（当前 200+ FPS，优化后可达数千 FPS）
 
 ## 代码改进
 

@@ -21,3 +21,12 @@ foreground = "#ffffff"
 shell = "powershell.exe"
 columns = 80
 rows = 24
+
+[renderer]
+# 渲染后端: "gpu" 或 "cpu"
+backend = "cpu"
+
+# 是否启用垂直同步（vsync）。
+# - true: 更平滑无撕裂，但帧率通常被显示器刷新率限制
+# - false: 帧率不受限制（适合性能测试），但可能撕裂
+vsync = true

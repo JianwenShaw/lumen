@@ -13,6 +13,19 @@ mod windows_gpu;
 
 pub use backend::RenderBackend;
 
+/// Skia渲染器配置选项
+#[derive(Debug, Clone, Copy)]
+pub struct SkiaRendererOptions {
+    /// 是否启用垂直同步（vsync）
+    pub vsync: bool,
+}
+
+impl Default for SkiaRendererOptions {
+    fn default() -> Self {
+        Self { vsync: true }
+    }
+}
+
 /// Skia 渲染器（支持GPU和CPU模式）
 pub struct SkiaRenderer {
     backend: RendererBackend,
@@ -33,6 +46,23 @@ impl SkiaRenderer {
         font_config: FontConfig,
         preferred_backend: RenderBackend,
     ) -> Result<Self> {
+        Self::new_with_backend_and_options(
+            render_context,
+            window_handle,
+            font_config,
+            preferred_backend,
+            SkiaRendererOptions::default(),
+        )
+    }
+
+    /// 使用指定的渲染后端、字体配置与选项创建渲染器
+    pub fn new_with_backend_and_options(
+        render_context: RenderContext,
+        window_handle: NativeWindowHandle,
+        font_config: FontConfig,
+        preferred_backend: RenderBackend,
+        options: SkiaRendererOptions,
+    ) -> Result<Self> {
         // 尝试按照用户偏好创建渲染器
         let backend = match preferred_backend {
             RenderBackend::Gpu => {
@@ -42,6 +72,7 @@ impl SkiaRenderer {
                         render_context.clone(),
                         window_handle,
                         font_config.clone(),
+                        options.vsync,
                     ) {
                         Ok(renderer) => {
                             tracing::info!("Using GPU rendering backend");
@@ -49,11 +80,8 @@ impl SkiaRenderer {
                         }
                         Err(e) => {
                             tracing::warn!("GPU backend failed: {}, falling back to CPU", e);
-                            let cpu_renderer = cpu::CpuRenderer::new(
-                                render_context,
-                                window_handle,
-                                font_config,
-                            )?;
+                            let cpu_renderer =
+                                cpu::CpuRenderer::new(render_context, window_handle, font_config)?;
                             RendererBackend::Cpu(cpu_renderer)
                         }
                     }

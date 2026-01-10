@@ -56,11 +56,13 @@ fn main() -> Result<()> {
     );
 
     // 解析渲染后端配置
-    let backend = RenderBackend::parse(&config.renderer.backend)
-        .unwrap_or_else(|| {
-            tracing::warn!("Invalid renderer backend '{}', using CPU", config.renderer.backend);
-            RenderBackend::Cpu
-        });
+    let backend = RenderBackend::parse(&config.renderer.backend).unwrap_or_else(|| {
+        tracing::warn!(
+            "Invalid renderer backend '{}', using CPU",
+            config.renderer.backend
+        );
+        RenderBackend::Cpu
+    });
 
     tracing::info!("Renderer backend: {}", backend.as_str());
 
@@ -77,7 +79,15 @@ fn main() -> Result<()> {
     };
 
     // 创建渲染器（使用字体配置和渲染后端配置）
-    let renderer = SkiaRenderer::new_with_backend(render_context, window_handle, font_config, backend)?;
+    let renderer = SkiaRenderer::new_with_backend_and_options(
+        render_context,
+        window_handle,
+        font_config,
+        backend,
+        lumen_renderer_skia::SkiaRendererOptions {
+            vsync: config.renderer.vsync,
+        },
+    )?;
     #[allow(clippy::arc_with_non_send_sync)]
     let renderer = Arc::new(Mutex::new(renderer));
 

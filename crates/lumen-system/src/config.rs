@@ -24,12 +24,19 @@ pub struct RendererConfig {
     /// 渲染后端: "gpu" 或 "cpu"
     #[serde(default = "default_renderer_backend")]
     pub backend: String,
+
+    /// 是否启用垂直同步（vsync）。
+    /// - true: 更平滑、无撕裂，但帧率通常被显示器刷新率限制
+    /// - false: 帧率不受限制（更适合做性能测试），但可能撕裂
+    #[serde(default = "default_renderer_vsync")]
+    pub vsync: bool,
 }
 
 impl Default for RendererConfig {
     fn default() -> Self {
         Self {
             backend: default_renderer_backend(),
+            vsync: default_renderer_vsync(),
         }
     }
 }
@@ -158,6 +165,10 @@ fn default_renderer_backend() -> String {
     "cpu".to_string() // 默认使用CPU渲染，更稳定
 }
 
+fn default_renderer_vsync() -> bool {
+    true
+}
+
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
@@ -224,9 +235,12 @@ impl AppConfig {
                 "[renderer]\n",
                 "# 渲染后端: \"gpu\" 或 \"cpu\"\n",
                 "# - \"gpu\": 使用GPU加速（Windows: D3D12, macOS: Metal, Linux: Vulkan）\n",
-                "#   注意: GPU模式目前通过回读显示，性能可能不如CPU模式\n",
+                "#   注意: GPU模式使用SwapChain back buffer直绘（推荐开启vsync避免撕裂）\n",
                 "# - \"cpu\": 使用CPU光栅化（推荐，更稳定）\n",
                 "backend = \"cpu\"\n",
+                "\n",
+                "# 是否启用垂直同步（vsync）。关闭可用于跑分，但可能撕裂\n",
+                "vsync = true\n",
             )
             .to_string()
         })
