@@ -79,6 +79,10 @@ impl WindowBackend for WinitBackend {
         (size.width, size.height)
     }
 
+    fn scale_factor(&self) -> f32 {
+        self.window.scale_factor() as f32
+    }
+
     fn set_title(&mut self, title: &str) {
         self.window.set_title(title);
     }

@@ -13,6 +13,7 @@ pub mod window;
 // 重新导出
 pub use titlebar::{
     TITLEBAR_HEIGHT, TitlebarAction, TitlebarButton, TitlebarState, render_titlebar,
+    render_titlebar_scaled, titlebar_height,
 };
 pub use window::WinitBackend;
 pub use winit::window::Window as WinitWindow;
@@ -115,6 +116,9 @@ pub trait WindowBackend: Sized {
 
     /// 获取窗口尺寸
     fn size(&self) -> (u32, u32);
+
+    /// 获取窗口DPI缩放因子
+    fn scale_factor(&self) -> f32;
 
     /// 设置窗口标题
     fn set_title(&mut self, title: &str);

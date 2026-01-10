@@ -24,7 +24,7 @@ rows = 24
 
 [renderer]
 # 渲染后端: "gpu" 或 "cpu"
-backend = "cpu"
+backend = "gpu"
 
 # 是否启用垂直同步（vsync）。
 # - true: 更平滑无撕裂，但帧率通常被显示器刷新率限制

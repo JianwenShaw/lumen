@@ -6,8 +6,8 @@ use lumen_renderer::{FontConfig, RenderContext, Renderer};
 use lumen_renderer_skia::{RenderBackend, SkiaRenderer};
 use lumen_system::config::AppConfig;
 use lumen_ui::{
-    EventResponse, TITLEBAR_HEIGHT, TitlebarAction, TitlebarState, WindowBackend, WindowEvent,
-    WinitBackend, render_titlebar,
+    EventResponse, TitlebarAction, TitlebarState, WindowBackend, WindowEvent, WinitBackend,
+    render_titlebar_scaled, titlebar_height,
 };
 use std::sync::{Arc, Mutex};
 
@@ -67,15 +67,23 @@ fn main() -> Result<()> {
     tracing::info!("Renderer backend: {}", backend.as_str());
 
     // 创建窗口
-    let window = WinitBackend::new("Lumen Terminal", config.window.width, config.window.height)?;
+    let mut window =
+        WinitBackend::new("Lumen Terminal", config.window.width, config.window.height)?;
+    window.set_transparent(config.window.transparent)?;
     let window_handle = window.native_handle();
     let (width, height) = window.size();
+
+    let scale_factor = window.scale_factor();
+
+    let background = Color::from_hex(&config.colors.background).unwrap_or(Color::rgb(30, 30, 40));
+    let foreground =
+        Color::from_hex(&config.colors.foreground).unwrap_or(Color::rgb(255, 255, 255));
 
     // 创建渲染上下文
     let render_context = RenderContext {
         width,
         height,
-        scale_factor: 1.0,
+        scale_factor,
     };
 
     // 创建渲染器（使用字体配置和渲染后端配置）
@@ -105,6 +113,7 @@ fn main() -> Result<()> {
     let titlebar_clone = titlebar_state.clone();
 
     window.run(move |event, window| {
+        let scale = window.scale_factor() as f32;
         match event {
             WindowEvent::Resized { width, height } => {
                 tracing::info!("Window resized: {}x{}", width, height);
@@ -123,49 +132,54 @@ fn main() -> Result<()> {
                 renderer.begin_frame();
 
                 // 清空背景
-                renderer.clear(Color::rgb(30, 30, 40));
+                renderer.clear(background);
 
                 // 绘制自定义装饰栏
                 let (width, _) = window.inner_size().into();
-                render_titlebar(&mut *renderer, width, &titlebar);
+                render_titlebar_scaled(&mut *renderer, width, &titlebar, scale);
 
                 // 绘制内容区域（装饰栏下方）
-                let content_y = TITLEBAR_HEIGHT + 20.0;
+                let content_y = titlebar_height(scale) + 20.0 * scale;
 
                 renderer.draw_text(
                     "Lumen Terminal - 自定义装饰栏",
-                    50.0,
-                    content_y + 20.0,
-                    Color::rgb(255, 255, 255),
+                    50.0 * scale,
+                    content_y + 20.0 * scale,
+                    foreground,
                 );
 
                 renderer.draw_text(
                     "🚦 macOS Kitty 风格红绿灯 - 悬停查看符号",
-                    50.0,
-                    content_y + 55.0,
-                    Color::rgb(200, 200, 200),
+                    50.0 * scale,
+                    content_y + 55.0 * scale,
+                    Color::rgba(foreground.r, foreground.g, foreground.b, 200),
                 );
 
                 // 绘制性能指标
                 let fps = metrics.fps();
                 let fps_text = format!("FPS: {fps:.1}");
-                renderer.draw_text(&fps_text, 50.0, content_y + 90.0, Color::rgb(100, 255, 100));
+                renderer.draw_text(
+                    &fps_text,
+                    50.0 * scale,
+                    content_y + 90.0 * scale,
+                    Color::rgb(100, 255, 100),
+                );
 
                 // 绘制装饰性矩形
                 renderer.draw_rounded_rect(
-                    50.0,
-                    content_y + 110.0,
-                    300.0,
-                    200.0,
-                    10.0,
+                    50.0 * scale,
+                    content_y + 110.0 * scale,
+                    300.0 * scale,
+                    200.0 * scale,
+                    10.0 * scale,
                     Color::rgb(50, 50, 80),
                 );
 
                 renderer.draw_text(
                     "点击红绿灯按钮控制窗口",
-                    70.0,
-                    content_y + 160.0,
-                    Color::rgb(255, 255, 255),
+                    70.0 * scale,
+                    content_y + 160.0 * scale,
+                    foreground,
                 );
 
                 // 结束渲染
@@ -186,7 +200,7 @@ fn main() -> Result<()> {
 
             WindowEvent::MouseMove { x, y } => {
                 let mut titlebar = titlebar_clone.lock().unwrap();
-                titlebar.handle_mouse_move(x, y);
+                titlebar.handle_mouse_move(x, y, scale);
                 EventResponse::Redraw
             }
 
@@ -200,7 +214,7 @@ fn main() -> Result<()> {
                     let mut titlebar = titlebar_clone.lock().unwrap();
 
                     if pressed {
-                        if let Some(action) = titlebar.handle_mouse_down(x, y) {
+                        if let Some(action) = titlebar.handle_mouse_down(x, y, scale) {
                             match action {
                                 TitlebarAction::Close => {
                                     tracing::info!("Close button clicked");
@@ -219,7 +233,7 @@ fn main() -> Result<()> {
                                 }
                             }
                         }
-                    } else if let Some(action) = titlebar.handle_mouse_up(x, y) {
+                    } else if let Some(action) = titlebar.handle_mouse_up(x, y, scale) {
                         match action {
                             TitlebarAction::Close => {
                                 tracing::info!("Close button clicked");
