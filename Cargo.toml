@@ -1,0 +1,47 @@
+[package]
+name = "lumen"
+version = "0.1.0"
+edition = "2024"
+authors = ["Lumen Team"]
+description = "A beautiful, high-performance terminal emulator for Windows"
+
+[dependencies]
+# 渲染引擎
+skia-safe = { version = "0.91", features = ["textlayout", "gpu", "d3d"] }
+
+# 窗口管理 (可替换)
+winit = "0.30"
+raw-window-handle = "0.6"
+
+# 终端模拟器
+alacritty_terminal = "0.25"
+
+# Windows API (用于高级特性)
+windows = { version = "0.62", features = [
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_Dwm",
+    "Win32_Foundation",
+    "Win32_System_Console",
+    "Win32_System_Threading",
+] }
+
+# 异步运行时
+tokio = { version = "1.49", features = ["full"] }
+
+# 日志系统
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# 工具库
+anyhow = "1.0"
+thiserror = "2.0"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+
+[profile.dev]
+opt-level = 1 # 加速开发构建

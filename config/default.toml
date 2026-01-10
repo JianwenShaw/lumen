@@ -1,0 +1,19 @@
+# Lumen Terminal 默认配置
+
+[window]
+width = 1200
+height = 800
+transparent = false
+
+[font]
+family = "Cascadia Code"
+size = 14.0
+
+[colors]
+background = "#1e1e28"
+foreground = "#ffffff"
+
+[terminal]
+shell = "powershell.exe"
+columns = 80
+rows = 24

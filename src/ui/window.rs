@@ -1,0 +1,183 @@
+//! Winit 窗口后端实现
+
+use super::{
+    EventResponse, Key, KeyCode, Modifiers, MouseButton, NativeWindowHandle, WindowBackend,
+    WindowEvent,
+};
+use anyhow::{Context, Result};
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use std::sync::{Arc, Mutex};
+use winit::{
+    application::ApplicationHandler,
+    event::{ElementState, MouseButton as WinitMouseButton, WindowEvent as WinitWindowEvent},
+    event_loop::{ActiveEventLoop, EventLoop},
+    window::{Window, WindowAttributes},
+};
+
+/// Winit 窗口后端
+pub struct WinitBackend {
+    window: Arc<Window>,
+    event_loop: Option<EventLoop<()>>,
+}
+
+impl WindowBackend for WinitBackend {
+    fn new(title: &str, width: u32, height: u32) -> Result<Self> {
+        let event_loop = EventLoop::new().context("Failed to create event loop")?;
+
+        let window_attributes = WindowAttributes::default()
+            .with_title(title)
+            .with_inner_size(winit::dpi::PhysicalSize::new(width, height))
+            .with_decorations(true) // 暂时使用系统装饰，未来切换到自定义
+            .with_transparent(false); // 透明度支持待实现
+
+        // TODO: winit 0.30+ 推荐在 ApplicationHandler::resumed 中创建窗口
+        // 但这会导致窗口句柄在 new() 返回时不可用，影响渲染器初始化
+        // 需要重构为延迟初始化模式
+        #[allow(deprecated)]
+        let window = event_loop
+            .create_window(window_attributes)
+            .context("Failed to create window")?;
+
+        Ok(Self {
+            window: Arc::new(window),
+            event_loop: Some(event_loop),
+        })
+    }
+
+    fn native_handle(&self) -> NativeWindowHandle {
+        #[cfg(target_os = "windows")]
+        {
+            if let Ok(handle) = self.window.window_handle() {
+                if let RawWindowHandle::Win32(win32_handle) = handle.as_raw() {
+                    return NativeWindowHandle::Windows(win32_handle.hwnd.get());
+                }
+            }
+        }
+
+        NativeWindowHandle::Unsupported
+    }
+
+    fn size(&self) -> (u32, u32) {
+        let size = self.window.inner_size();
+        (size.width, size.height)
+    }
+
+    fn set_title(&mut self, title: &str) {
+        self.window.set_title(title);
+    }
+
+    fn set_transparent(&mut self, _transparent: bool) -> Result<()> {
+        // TODO: 实现透明度设置
+        // 需要配合 DWM API
+        Ok(())
+    }
+
+    fn request_redraw(&self) {
+        self.window.request_redraw();
+    }
+
+    fn run<F>(mut self, event_handler: F) -> Result<()>
+    where
+        F: FnMut(WindowEvent) -> EventResponse + 'static,
+    {
+        let event_loop = self
+            .event_loop
+            .take()
+            .context("Event loop already consumed")?;
+
+        let window = self.window.clone();
+        let event_handler = Arc::new(Mutex::new(event_handler));
+
+        struct AppHandler<F>
+        where
+            F: FnMut(WindowEvent) -> EventResponse + 'static,
+        {
+            window: Arc<Window>,
+            event_handler: Arc<Mutex<F>>,
+        }
+
+        impl<F> ApplicationHandler for AppHandler<F>
+        where
+            F: FnMut(WindowEvent) -> EventResponse + 'static,
+        {
+            fn resumed(&mut self, _event_loop: &ActiveEventLoop) {
+                // 窗口已在 new() 中创建
+            }
+
+            fn window_event(
+                &mut self,
+                event_loop: &ActiveEventLoop,
+                _window_id: winit::window::WindowId,
+                event: WinitWindowEvent,
+            ) {
+                let custom_event = match event {
+                    WinitWindowEvent::Resized(size) => Some(WindowEvent::Resized {
+                        width: size.width,
+                        height: size.height,
+                    }),
+
+                    WinitWindowEvent::CloseRequested => Some(WindowEvent::CloseRequested),
+
+                    WinitWindowEvent::RedrawRequested => Some(WindowEvent::RedrawRequested),
+
+                    WinitWindowEvent::CursorMoved { position, .. } => {
+                        Some(WindowEvent::MouseMove {
+                            x: position.x,
+                            y: position.y,
+                        })
+                    }
+
+                    WinitWindowEvent::MouseInput { state, button, .. } => {
+                        let button = match button {
+                            WinitMouseButton::Left => MouseButton::Left,
+                            WinitMouseButton::Right => MouseButton::Right,
+                            WinitMouseButton::Middle => MouseButton::Middle,
+                            _ => return,
+                        };
+                        Some(WindowEvent::MouseButton {
+                            button,
+                            pressed: state == ElementState::Pressed,
+                        })
+                    }
+
+                    WinitWindowEvent::KeyboardInput { event, .. } => {
+                        // 简化的键盘处理，后续需要完善
+                        let key = Key {
+                            code: KeyCode::Enter, // 占位符
+                            modifiers: Modifiers::default(),
+                        };
+                        Some(WindowEvent::KeyboardInput {
+                            key,
+                            pressed: event.state == ElementState::Pressed,
+                        })
+                    }
+
+                    WinitWindowEvent::Focused(focused) => Some(WindowEvent::Focused(focused)),
+
+                    _ => None,
+                };
+
+                if let Some(event) = custom_event {
+                    let mut handler = self.event_handler.lock().unwrap();
+                    let response = handler(event);
+
+                    match response {
+                        EventResponse::Continue => {}
+                        EventResponse::Redraw => {
+                            self.window.request_redraw();
+                        }
+                        EventResponse::Exit => event_loop.exit(),
+                    }
+                }
+            }
+        }
+
+        let mut app = AppHandler {
+            window,
+            event_handler,
+        };
+
+        event_loop.run_app(&mut app)?;
+        Ok(())
+    }
+}
