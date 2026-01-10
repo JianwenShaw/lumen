@@ -11,7 +11,11 @@ pub mod titlebar;
 pub mod window;
 
 // 重新导出
+pub use titlebar::{
+    TITLEBAR_HEIGHT, TitlebarAction, TitlebarButton, TitlebarState, render_titlebar,
+};
 pub use window::WinitBackend;
+pub use winit::window::Window as WinitWindow;
 
 /// 窗口事件
 #[derive(Debug, Clone)]
@@ -29,7 +33,12 @@ pub enum WindowEvent {
     MouseMove { x: f64, y: f64 },
 
     /// 鼠标按钮
-    MouseButton { button: MouseButton, pressed: bool },
+    MouseButton {
+        button: MouseButton,
+        pressed: bool,
+        x: f64,
+        y: f64,
+    },
 
     /// 键盘输入
     KeyboardInput { key: Key, pressed: bool },
@@ -116,10 +125,13 @@ pub trait WindowBackend: Sized {
     /// 请求重绘
     fn request_redraw(&self);
 
+    /// 开始拖动窗口
+    fn drag_window(&self) -> Result<()>;
+
     /// 运行事件循环
     ///
     /// 这个方法会阻塞，直到窗口关闭
     fn run<F>(self, event_handler: F) -> Result<()>
     where
-        F: FnMut(WindowEvent) -> EventResponse + 'static;
+        F: FnMut(WindowEvent, &WinitWindow) -> EventResponse + 'static;
 }

@@ -20,11 +20,11 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Error::Render(msg) => write!(f, "Render error: {}", msg),
-            Error::Window(msg) => write!(f, "Window error: {}", msg),
-            Error::Terminal(msg) => write!(f, "Terminal error: {}", msg),
-            Error::System(msg) => write!(f, "System error: {}", msg),
-            Error::Other(msg) => write!(f, "Error: {}", msg),
+            Error::Render(msg) => write!(f, "Render error: {msg}"),
+            Error::Window(msg) => write!(f, "Window error: {msg}"),
+            Error::Terminal(msg) => write!(f, "Terminal error: {msg}"),
+            Error::System(msg) => write!(f, "System error: {msg}"),
+            Error::Other(msg) => write!(f, "Error: {msg}"),
         }
     }
 }

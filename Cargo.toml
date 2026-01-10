@@ -23,6 +23,8 @@ thiserror = "2.0"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tokio = { version = "1.49", features = ["full"] }
+serde = { version = "1.0", features = ["derive"] }
+toml = "0.8"
 
 # 渲染引擎
 skia-safe = { version = "0.91", features = ["textlayout", "gpu", "d3d"] }

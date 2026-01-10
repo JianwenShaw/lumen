@@ -1,0 +1,54 @@
+# Lumen Terminal 自定义字体配置示例
+
+[window]
+width = 1200
+height = 800
+transparent = false
+
+[font]
+# 主字体 - 用于英文、数字、符号（等宽字体）
+family = "JetBrains Mono"
+size = 16.0
+
+# 字体回退列表 - 当主字体不支持某些字符时按顺序尝试这些字体
+# Windows 推荐配置
+fallback = [
+    "Consolas",
+    "Courier New",
+    "Microsoft YaHei UI", # 中文
+    "Microsoft YaHei",    # 中文备选
+    "Segoe UI Emoji",     # Emoji
+    "Segoe UI Symbol",    # 符号
+    "Arial Unicode MS",   # Unicode 字符
+    "Segoe UI",           # 通用备选
+]
+
+# macOS 推荐配置（取消注释使用）
+# fallback = [
+#     "Menlo",
+#     "Monaco",
+#     "SF Pro",
+#     "PingFang SC",          # 简体中文
+#     "Apple Color Emoji",    # Emoji
+#     "Helvetica Neue"
+# ]
+
+# Linux 推荐配置（取消注释使用）
+# fallback = [
+#     "DejaVu Sans Mono",
+#     "Liberation Mono",
+#     "Courier New",
+#     "Noto Sans CJK SC",     # 简体中文
+#     "Noto Color Emoji",     # Emoji
+#     "DejaVu Sans",
+#     "FreeSans"
+# ]
+
+[colors]
+background = "#1e1e28"
+foreground = "#ffffff"
+
+[terminal]
+shell = "powershell.exe"
+columns = 80
+rows = 24

@@ -7,7 +7,11 @@ transparent = false
 
 [font]
 family = "Cascadia Code"
-size = 14.0
+size = 18.0
+# 字体回退列表 - 当主字体不支持某些字符时按顺序尝试这些字体
+# 留空则使用平台默认值（Windows/macOS/Linux 各有不同的默认字体）
+# 示例: fallback = ["Consolas", "Microsoft YaHei UI", "Segoe UI Emoji"]
+fallback = []
 
 [colors]
 background = "#1e1e28"

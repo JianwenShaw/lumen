@@ -2,9 +2,13 @@
 
 use anyhow::Result;
 use lumen_core::Color;
-use lumen_renderer::{RenderContext, Renderer};
+use lumen_renderer::{FontConfig, RenderContext, Renderer};
 use lumen_renderer_skia::SkiaRenderer;
-use lumen_ui::{EventResponse, WinitBackend, WindowBackend, WindowEvent};
+use lumen_system::config::AppConfig;
+use lumen_ui::{
+    EventResponse, TITLEBAR_HEIGHT, TitlebarAction, TitlebarState, WindowBackend, WindowEvent,
+    WinitBackend, render_titlebar,
+};
 use std::sync::{Arc, Mutex};
 
 mod utils;
@@ -15,14 +19,44 @@ fn main() -> Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::from_default_env()
-                .add_directive(tracing::Level::INFO.into())
+                .add_directive(tracing::Level::INFO.into()),
         )
         .init();
 
     tracing::info!("Starting Lumen Terminal v{}", env!("CARGO_PKG_VERSION"));
 
+    // 加载用户配置（平台特定路径）
+    let config = AppConfig::load_user_config().unwrap_or_else(|e| {
+        tracing::warn!("Failed to load user config: {}, using defaults", e);
+        AppConfig::default()
+    });
+
+    // 创建字体配置
+    let font_config = if config.font.fallback.is_empty() {
+        // 如果配置文件没有指定 fallback，使用平台默认值
+        let mut platform_default = FontConfig::platform_default();
+        platform_default.family = config.font.family.clone();
+        platform_default.size = config.font.size;
+        platform_default
+    } else {
+        // 使用配置文件中的值
+        FontConfig {
+            family: config.font.family.clone(),
+            size: config.font.size,
+            weight: lumen_renderer::FontWeight::Normal,
+            fallback_families: config.font.fallback.clone(),
+        }
+    };
+
+    tracing::info!(
+        "Font config - Primary: {} ({}pt), Fallbacks: {:?}",
+        font_config.family,
+        font_config.size,
+        font_config.fallback_families
+    );
+
     // 创建窗口
-    let window = WinitBackend::new("Lumen Terminal", 1200, 800)?;
+    let window = WinitBackend::new("Lumen Terminal", config.window.width, config.window.height)?;
     let window_handle = window.native_handle();
     let (width, height) = window.size();
 
@@ -33,20 +67,25 @@ fn main() -> Result<()> {
         scale_factor: 1.0,
     };
 
-    // 创建渲染器
-    let renderer = SkiaRenderer::new(render_context, window_handle)?;
+    // 创建渲染器（使用字体配置）
+    let renderer = SkiaRenderer::new_with_font_config(render_context, window_handle, font_config)?;
+    #[allow(clippy::arc_with_non_send_sync)]
     let renderer = Arc::new(Mutex::new(renderer));
 
     // 性能监控
     let metrics = Arc::new(Mutex::new(FrameMetrics::new()));
+
+    // 装饰栏状态
+    let titlebar_state = Arc::new(Mutex::new(TitlebarState::new()));
 
     tracing::info!("Initialization complete, entering event loop");
 
     // 运行事件循环
     let renderer_clone = renderer.clone();
     let metrics_clone = metrics.clone();
+    let titlebar_clone = titlebar_state.clone();
 
-    window.run(move |event| {
+    window.run(move |event, window| {
         match event {
             WindowEvent::Resized { width, height } => {
                 tracing::info!("Window resized: {}x{}", width, height);
@@ -57,6 +96,7 @@ fn main() -> Result<()> {
             WindowEvent::RedrawRequested => {
                 let mut renderer = renderer_clone.lock().unwrap();
                 let mut metrics = metrics_clone.lock().unwrap();
+                let titlebar = titlebar_clone.lock().unwrap();
 
                 metrics.begin_frame();
 
@@ -66,30 +106,36 @@ fn main() -> Result<()> {
                 // 清空背景
                 renderer.clear(Color::rgb(30, 30, 40));
 
-                // 绘制一些示例内容
+                // 绘制自定义装饰栏
+                let (width, _) = (1200u32, 800u32); // TODO: 获取实际窗口尺寸
+                render_titlebar(&mut *renderer, width, &titlebar);
+
+                // 绘制内容区域（装饰栏下方）
+                let content_y = TITLEBAR_HEIGHT + 20.0;
+
                 renderer.draw_text(
-                    "Lumen Terminal - MVP",
+                    "Lumen Terminal - 自定义装饰栏",
                     50.0,
-                    50.0,
+                    content_y + 20.0,
                     Color::rgb(255, 255, 255),
                 );
 
                 renderer.draw_text(
-                    "Press ESC to exit",
+                    "🚦 macOS Kitty 风格红绿灯 - 悬停查看符号",
                     50.0,
-                    80.0,
+                    content_y + 55.0,
                     Color::rgb(200, 200, 200),
                 );
 
                 // 绘制性能指标
                 let fps = metrics.fps();
                 let fps_text = format!("FPS: {fps:.1}");
-                renderer.draw_text(&fps_text, 50.0, 110.0, Color::rgb(100, 255, 100));
+                renderer.draw_text(&fps_text, 50.0, content_y + 90.0, Color::rgb(100, 255, 100));
 
                 // 绘制装饰性矩形
                 renderer.draw_rounded_rect(
                     50.0,
-                    150.0,
+                    content_y + 110.0,
                     300.0,
                     200.0,
                     10.0,
@@ -97,9 +143,9 @@ fn main() -> Result<()> {
                 );
 
                 renderer.draw_text(
-                    "This is a rounded rectangle",
+                    "点击红绿灯按钮控制窗口",
                     70.0,
-                    200.0,
+                    content_y + 160.0,
                     Color::rgb(255, 255, 255),
                 );
 
@@ -119,6 +165,62 @@ fn main() -> Result<()> {
                 EventResponse::Exit
             }
 
+            WindowEvent::MouseMove { x, y } => {
+                let mut titlebar = titlebar_clone.lock().unwrap();
+                titlebar.handle_mouse_move(x, y);
+                EventResponse::Redraw
+            }
+
+            WindowEvent::MouseButton {
+                button,
+                pressed,
+                x,
+                y,
+            } => {
+                if button == lumen_ui::MouseButton::Left {
+                    let mut titlebar = titlebar_clone.lock().unwrap();
+
+                    if pressed {
+                        if let Some(action) = titlebar.handle_mouse_down(x, y) {
+                            match action {
+                                TitlebarAction::Close => {
+                                    tracing::info!("Close button clicked");
+                                    return EventResponse::Exit;
+                                }
+                                TitlebarAction::Minimize => {
+                                    tracing::info!("Minimize button clicked (not implemented)");
+                                }
+                                TitlebarAction::Maximize => {
+                                    tracing::info!("Maximize button clicked (not implemented)");
+                                }
+                                TitlebarAction::StartDrag => {
+                                    if let Err(e) = window.drag_window() {
+                                        tracing::error!("Failed to drag window: {}", e);
+                                    }
+                                }
+                            }
+                        }
+                    } else if let Some(action) = titlebar.handle_mouse_up(x, y) {
+                        match action {
+                            TitlebarAction::Close => {
+                                tracing::info!("Close button clicked");
+                                return EventResponse::Exit;
+                            }
+                            TitlebarAction::Minimize => {
+                                tracing::info!("Minimize button clicked");
+                            }
+                            TitlebarAction::Maximize => {
+                                tracing::info!("Maximize button clicked");
+                            }
+                            _ => {}
+                        }
+                    }
+                    EventResponse::Redraw
+                } else {
+                    EventResponse::Continue
+                }
+            }
+
             WindowEvent::KeyboardInput { pressed, .. } => {
                 if pressed {
                     // 简化：任意按键退出（待完善键盘处理）
@@ -127,11 +229,6 @@ fn main() -> Result<()> {
                 } else {
                     EventResponse::Continue
                 }
-            }
-
-            WindowEvent::MouseMove { x: _x, y: _y } => {
-                // tracing::trace!("Mouse moved: ({}, {})", x, y);
-                EventResponse::Continue
             }
 
             _ => EventResponse::Continue,

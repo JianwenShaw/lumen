@@ -20,6 +20,11 @@ impl Color {
         Self::new(r, g, b, 255)
     }
 
+    /// 从RGBA创建颜色
+    pub const fn rgba(r: u8, g: u8, b: u8, a: u8) -> Self {
+        Self::new(r, g, b, a)
+    }
+
     /// 从十六进制字符串解析颜色 (e.g., "#FF0000")
     pub fn from_hex(hex: &str) -> Option<Self> {
         let hex = hex.strip_prefix('#')?;

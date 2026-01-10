@@ -10,3 +10,6 @@ lumen-core = { workspace = true }
 lumen-renderer = { workspace = true }
 skia-safe = { workspace = true }
 anyhow = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true }

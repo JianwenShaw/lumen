@@ -1,8 +1,6 @@
 //! Winit 窗口后端实现
 
-use super::{
-    EventResponse, Key, KeyCode, Modifiers, MouseButton, WindowBackend, WindowEvent,
-};
+use super::{EventResponse, Key, KeyCode, Modifiers, MouseButton, WindowBackend, WindowEvent};
 use anyhow::{Context, Result};
 use lumen_renderer::NativeWindowHandle;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -27,8 +25,7 @@ impl WindowBackend for WinitBackend {
         let window_attributes = WindowAttributes::default()
             .with_title(title)
             .with_inner_size(winit::dpi::PhysicalSize::new(width, height))
-            .with_decorations(true) // 暂时使用系统装饰，未来切换到自定义
-            .with_transparent(false); // 透明度支持待实现
+            .with_decorations(false); // 禁用系统装饰栏，使用自定义
 
         // TODO: winit 0.30+ 推荐在 ApplicationHandler::resumed 中创建窗口
         // 但这会导致窗口句柄在 new() 返回时不可用，影响渲染器初始化
@@ -76,9 +73,13 @@ impl WindowBackend for WinitBackend {
         self.window.request_redraw();
     }
 
+    fn drag_window(&self) -> Result<()> {
+        self.window.drag_window().context("Failed to drag window")
+    }
+
     fn run<F>(mut self, event_handler: F) -> Result<()>
     where
-        F: FnMut(WindowEvent) -> EventResponse + 'static,
+        F: FnMut(WindowEvent, &Window) -> EventResponse + 'static,
     {
         let event_loop = self
             .event_loop
@@ -90,15 +91,16 @@ impl WindowBackend for WinitBackend {
 
         struct AppHandler<F>
         where
-            F: FnMut(WindowEvent) -> EventResponse + 'static,
+            F: FnMut(WindowEvent, &Window) -> EventResponse + 'static,
         {
             window: Arc<Window>,
             event_handler: Arc<Mutex<F>>,
+            cursor_position: Arc<Mutex<(f64, f64)>>,
         }
 
         impl<F> ApplicationHandler for AppHandler<F>
         where
-            F: FnMut(WindowEvent) -> EventResponse + 'static,
+            F: FnMut(WindowEvent, &Window) -> EventResponse + 'static,
         {
             fn resumed(&mut self, _event_loop: &ActiveEventLoop) {
                 // 窗口已在 new() 中创建
@@ -121,6 +123,7 @@ impl WindowBackend for WinitBackend {
                     WinitWindowEvent::RedrawRequested => Some(WindowEvent::RedrawRequested),
 
                     WinitWindowEvent::CursorMoved { position, .. } => {
+                        *self.cursor_position.lock().unwrap() = (position.x, position.y);
                         Some(WindowEvent::MouseMove {
                             x: position.x,
                             y: position.y,
@@ -134,9 +137,12 @@ impl WindowBackend for WinitBackend {
                             WinitMouseButton::Middle => MouseButton::Middle,
                             _ => return,
                         };
+                        let (x, y) = *self.cursor_position.lock().unwrap();
                         Some(WindowEvent::MouseButton {
                             button,
                             pressed: state == ElementState::Pressed,
+                            x,
+                            y,
                         })
                     }
 
@@ -159,7 +165,7 @@ impl WindowBackend for WinitBackend {
 
                 if let Some(event) = custom_event {
                     let mut handler = self.event_handler.lock().unwrap();
-                    let response = handler(event);
+                    let response = handler(event, &self.window);
 
                     match response {
                         EventResponse::Continue => {}
@@ -175,6 +181,7 @@ impl WindowBackend for WinitBackend {
         let mut app = AppHandler {
             window,
             event_handler,
+            cursor_position: Arc::new(Mutex::new((0.0, 0.0))),
         };
 
         event_loop.run_app(&mut app)?;
