@@ -26,6 +26,9 @@ tokio = { version = "1.49", features = ["full"] }
 serde = { version = "1.0", features = ["derive"] }
 toml = "0.8"
 
+# 图像解码（用于窗口图标等）
+image = { version = "0.25", default-features = false, features = ["png"] }
+
 # 渲染引擎
 skia-safe = { version = "0.91", features = ["textlayout", "gpu", "d3d"] }
 

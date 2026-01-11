@@ -5,12 +5,79 @@ use anyhow::{Context, Result};
 use lumen_renderer::NativeWindowHandle;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::sync::{Arc, Mutex};
+use winit::dpi::PhysicalSize;
 use winit::{
     application::ApplicationHandler,
     event::{ElementState, MouseButton as WinitMouseButton, WindowEvent as WinitWindowEvent},
     event_loop::{ActiveEventLoop, EventLoop},
-    window::{Window, WindowAttributes},
+    window::{Icon, Window, WindowAttributes},
 };
+
+fn default_window_icon() -> Result<Icon> {
+    let bytes: &[u8] = include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/lumen-logo-opt.png"
+    ));
+
+    let decoded = image::load_from_memory(bytes).context("Failed to decode assets/logo.png")?;
+    let rgba8 = decoded.to_rgba8();
+
+    // 很多 logo PNG 会有较大的纯白边距，直接作为 icon 会显得“很小”。
+    // 这里自动裁掉近似纯白的边缘，再缩放到常用 icon 尺寸。
+    let (img_w, img_h) = (rgba8.width(), rgba8.height());
+    let mut min_x = img_w;
+    let mut min_y = img_h;
+    let mut max_x = 0u32;
+    let mut max_y = 0u32;
+
+    // “近似白色”阈值：越大越容易把浅色细节当成白边裁掉。
+    const WHITE_T: u8 = 248;
+
+    for (x, y, p) in rgba8.enumerate_pixels() {
+        let [r, g, b, a] = p.0;
+        if a == 0 {
+            continue;
+        }
+        let near_white = r >= WHITE_T && g >= WHITE_T && b >= WHITE_T;
+        if !near_white {
+            min_x = min_x.min(x);
+            min_y = min_y.min(y);
+            max_x = max_x.max(x);
+            max_y = max_y.max(y);
+        }
+    }
+
+    // 如果没找到“非白色”像素，就退回整张图。
+    let cropped = if min_x < img_w && min_y < img_h && (max_x >= min_x) && (max_y >= min_y) {
+        // 额外留一点点边距，避免裁得太紧。
+        let pad_x = ((img_w as f32) * 0.03) as u32;
+        let pad_y = ((img_h as f32) * 0.03) as u32;
+
+        let x0 = min_x.saturating_sub(pad_x);
+        let y0 = min_y.saturating_sub(pad_y);
+        let x1 = (max_x + pad_x + 1).min(img_w);
+        let y1 = (max_y + pad_y + 1).min(img_h);
+
+        let w = (x1 - x0).max(1);
+        let h = (y1 - y0).max(1);
+        image::imageops::crop_imm(&rgba8, x0, y0, w, h).to_image()
+    } else {
+        rgba8
+    };
+
+    // 对 Windows 来说，提供一个中等大小（64~128）的 RGBA icon 往往更稳。
+    // taskbar/titlebar/alt-tab 会按需缩放。
+    let target = PhysicalSize::new(96u32, 96u32);
+    let resized = image::imageops::resize(
+        &cropped,
+        target.width,
+        target.height,
+        image::imageops::FilterType::Lanczos3,
+    );
+
+    Icon::from_rgba(resized.into_raw(), target.width, target.height)
+        .context("Failed to create window icon")
+}
 
 /// Winit 窗口后端
 pub struct WinitBackend {
@@ -34,6 +101,11 @@ impl WindowBackend for WinitBackend {
         let window = event_loop
             .create_window(window_attributes)
             .context("Failed to create window")?;
+
+        // 设置窗口/任务栏图标（失败不影响启动）
+        if let Ok(icon) = default_window_icon() {
+            window.set_window_icon(Some(icon));
+        }
 
         // 在Windows上设置圆角窗口
         #[cfg(target_os = "windows")]
@@ -215,7 +287,9 @@ impl WindowBackend for WinitBackend {
                             _ => None,
                         };
 
-                        let Some(code) = code else { return; };
+                        let Some(code) = code else {
+                            return;
+                        };
 
                         let key = Key {
                             code,
