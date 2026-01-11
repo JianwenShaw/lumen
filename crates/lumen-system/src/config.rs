@@ -2,6 +2,7 @@
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// 应用配置
@@ -17,6 +18,11 @@ pub struct AppConfig {
     pub terminal: TerminalConfig,
     #[serde(default)]
     pub renderer: RendererConfig,
+
+    /// 键盘快捷键映射（可在配置文件中覆盖/新增）
+    /// 示例：ctrl+c = "quit.window"
+    #[serde(default)]
+    pub keybindings: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -169,6 +175,20 @@ fn default_renderer_vsync() -> bool {
     true
 }
 
+fn default_keybindings() -> BTreeMap<String, String> {
+    let mut map = BTreeMap::new();
+    map.insert("ctrl+c".to_string(), "quit.window".to_string());
+    map
+}
+
+fn merge_keybindings(user: BTreeMap<String, String>) -> BTreeMap<String, String> {
+    let mut merged = default_keybindings();
+    for (k, v) in user {
+        merged.insert(k, v);
+    }
+    merged
+}
+
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
@@ -177,6 +197,7 @@ impl Default for AppConfig {
             colors: ColorConfig::default(),
             terminal: TerminalConfig::default(),
             renderer: RendererConfig::default(),
+            keybindings: default_keybindings(),
         }
     }
 }
@@ -241,6 +262,12 @@ impl AppConfig {
                 "\n",
                 "# 是否启用垂直同步（vsync）。关闭可用于跑分，但可能撕裂\n",
                 "vsync = true\n",
+                "\n",
+                "[keybindings]\n",
+                "# 键盘快捷键（默认可在此覆盖/新增）\n",
+                "# 格式: <modifiers>+<key> = \"action\"\n",
+                "# 例: ctrl+c = \"quit.window\"\n",
+                "ctrl+c = \"quit.window\"\n",
             )
             .to_string()
         })
@@ -266,7 +293,10 @@ impl AppConfig {
     /// 从 TOML 文件加载配置
     pub fn load_from_file<P: AsRef<Path>>(path: P) -> Result<Self> {
         let content = std::fs::read_to_string(path).context("Failed to read config file")?;
-        let config: AppConfig = toml::from_str(&content).context("Failed to parse config file")?;
+        let mut config: AppConfig =
+            toml::from_str(&content).context("Failed to parse config file")?;
+        // 允许用户仅覆盖部分键位：始终在默认键位上做 overlay
+        config.keybindings = merge_keybindings(std::mem::take(&mut config.keybindings));
         Ok(config)
     }
 

@@ -66,6 +66,8 @@ impl WindowsGpuRenderer {
 
         let mut font = Font::new(primary_typeface, font_config.size);
         font.set_subpixel(true);
+        font.set_edging(skia_safe::font::Edging::SubpixelAntiAlias);
+        font.set_hinting(skia_safe::FontHinting::Full);
 
         let mut fallback_fonts = Vec::new();
         for family in &font_config.fallback_families {
@@ -74,6 +76,8 @@ impl WindowsGpuRenderer {
             {
                 let mut fallback_font = Font::new(typeface, font_config.size);
                 fallback_font.set_subpixel(true);
+                fallback_font.set_edging(skia_safe::font::Edging::SubpixelAntiAlias);
+                fallback_font.set_hinting(skia_safe::FontHinting::Full);
                 fallback_fonts.push(fallback_font);
             }
         }
@@ -166,7 +170,8 @@ impl WindowsGpuRenderer {
                 },
                 BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
                 BufferCount: Self::BUFFER_COUNT as u32,
-                Scaling: DXGI_SCALING_STRETCH,
+                // 禁用缩放：如果发生尺寸不匹配时，STRETCH 会导致整帧被 DWM 线性缩放，从而“全局发糊”。
+                Scaling: DXGI_SCALING_NONE,
                 SwapEffect: DXGI_SWAP_EFFECT_FLIP_DISCARD,
                 AlphaMode: DXGI_ALPHA_MODE_IGNORE,
                 Flags: 0,
@@ -284,6 +289,10 @@ impl WindowsGpuRenderer {
 
     pub fn draw_text_with_fallback(&mut self, text: &str, x: f32, y: f32, color: Color) {
         self.paint.set_color(to_skia_color(color));
+        // 文字绘制必须使用 Fill。
+        // 否则如果上一笔绘制（例如 TabStrip 的 close “X”）把 paint 切到 Stroke，
+        // 这里会以描边方式画字，看起来像“晕染/发糊”。
+        self.paint.set_style(skia_safe::PaintStyle::Fill);
 
         let chars: Vec<char> = text.chars().collect();
         if chars.is_empty() {
@@ -414,6 +423,9 @@ impl WindowsGpuRenderer {
 
         self.font = Font::new(typeface, config.size);
         self.font.set_subpixel(true);
+        self.font
+            .set_edging(skia_safe::font::Edging::SubpixelAntiAlias);
+        self.font.set_hinting(skia_safe::FontHinting::Full);
         Ok(())
     }
 

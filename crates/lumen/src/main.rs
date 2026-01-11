@@ -6,8 +6,9 @@ use lumen_renderer::{FontConfig, RenderContext, Renderer};
 use lumen_renderer_skia::{RenderBackend, SkiaRenderer};
 use lumen_system::config::AppConfig;
 use lumen_ui::{
-    EventResponse, TitlebarAction, TitlebarState, WindowBackend, WindowEvent, WinitBackend,
-    render_titlebar_scaled, titlebar_height,
+    EventResponse, TabStripAction, TabStripState, TitlebarAction, TitlebarState, UiAction,
+    WindowBackend, WindowEvent, WinitBackend, match_keybinding_action, normalize_keybinding_str,
+    render_tabstrip_scaled, render_titlebar_scaled, tabstrip_height, titlebar_height,
 };
 use std::sync::{Arc, Mutex};
 
@@ -30,6 +31,13 @@ fn main() -> Result<()> {
         tracing::warn!("Failed to load user config: {}, using defaults", e);
         AppConfig::default()
     });
+
+    // 预先规范化 keybindings key，保证 ctrl+c / Ctrl + C 等写法都能命中
+    let keybindings: std::collections::BTreeMap<String, String> = config
+        .keybindings
+        .iter()
+        .map(|(k, v)| (normalize_keybinding_str(k), v.clone()))
+        .collect();
 
     // 创建字体配置
     let font_config = if config.font.fallback.is_empty() {
@@ -105,15 +113,22 @@ fn main() -> Result<()> {
     // 装饰栏状态
     let titlebar_state = Arc::new(Mutex::new(TitlebarState::new()));
 
+    // TabStrip状态：默认单标签页，不渲染 tabstrip；多标签页时再显示
+    let tabstrip_state = Arc::new(Mutex::new(TabStripState::new_single("Shell")));
+
     tracing::info!("Initialization complete, entering event loop");
 
     // 运行事件循环
     let renderer_clone = renderer.clone();
     let metrics_clone = metrics.clone();
     let titlebar_clone = titlebar_state.clone();
+    let tabstrip_clone = tabstrip_state.clone();
 
     window.run(move |event, window| {
         let scale = window.scale_factor() as f32;
+
+        // 将布局坐标对齐到整数物理像素，避免 HiDPI（如 125%）下出现半像素偏移导致文字发糊
+        let px = |v: f32| v.round();
         match event {
             WindowEvent::Resized { width, height } => {
                 tracing::info!("Window resized: {}x{}", width, height);
@@ -125,6 +140,9 @@ fn main() -> Result<()> {
                 let mut renderer = renderer_clone.lock().unwrap();
                 let mut metrics = metrics_clone.lock().unwrap();
                 let titlebar = titlebar_clone.lock().unwrap();
+                let tabstrip = tabstrip_clone.lock().unwrap();
+
+                let show_tabstrip = tabstrip.should_render();
 
                 metrics.begin_frame();
 
@@ -138,20 +156,36 @@ fn main() -> Result<()> {
                 let (width, _) = window.inner_size().into();
                 render_titlebar_scaled(&mut *renderer, width, &titlebar, scale);
 
+                // 只有多个标签页时才绘制 TabStrip
+                if show_tabstrip {
+                    let tabstrip_y = px(titlebar_height(scale));
+                    render_tabstrip_scaled(&mut *renderer, width, &tabstrip, scale, tabstrip_y);
+                }
+
                 // 绘制内容区域（装饰栏下方）
-                let content_y = titlebar_height(scale) + 20.0 * scale;
+                let tabstrip_h = if show_tabstrip {
+                    tabstrip_height(scale)
+                } else {
+                    0.0
+                };
+                let content_y = px(titlebar_height(scale) + tabstrip_h + 20.0 * scale);
+
+                let content_x = px(50.0 * scale);
+                let text_leading_1 = px(20.0 * scale);
+                let text_leading_2 = px(55.0 * scale);
+                let text_leading_3 = px(90.0 * scale);
 
                 renderer.draw_text(
                     "Lumen Terminal - 自定义装饰栏",
-                    50.0 * scale,
-                    content_y + 20.0 * scale,
+                    content_x,
+                    content_y + text_leading_1,
                     foreground,
                 );
 
                 renderer.draw_text(
                     "🚦 macOS Kitty 风格红绿灯 - 悬停查看符号",
-                    50.0 * scale,
-                    content_y + 55.0 * scale,
+                    content_x,
+                    content_y + text_leading_2,
                     Color::rgba(foreground.r, foreground.g, foreground.b, 200),
                 );
 
@@ -160,25 +194,25 @@ fn main() -> Result<()> {
                 let fps_text = format!("FPS: {fps:.1}");
                 renderer.draw_text(
                     &fps_text,
-                    50.0 * scale,
-                    content_y + 90.0 * scale,
+                    content_x,
+                    content_y + text_leading_3,
                     Color::rgb(100, 255, 100),
                 );
 
                 // 绘制装饰性矩形
                 renderer.draw_rounded_rect(
-                    50.0 * scale,
-                    content_y + 110.0 * scale,
-                    300.0 * scale,
-                    200.0 * scale,
-                    10.0 * scale,
+                    content_x,
+                    px(content_y + 110.0 * scale),
+                    px(300.0 * scale),
+                    px(200.0 * scale),
+                    px(10.0 * scale),
                     Color::rgb(50, 50, 80),
                 );
 
                 renderer.draw_text(
                     "点击红绿灯按钮控制窗口",
-                    70.0 * scale,
-                    content_y + 160.0 * scale,
+                    px(70.0 * scale),
+                    px(content_y + 160.0 * scale),
                     foreground,
                 );
 
@@ -201,6 +235,12 @@ fn main() -> Result<()> {
             WindowEvent::MouseMove { x, y } => {
                 let mut titlebar = titlebar_clone.lock().unwrap();
                 titlebar.handle_mouse_move(x, y, scale);
+
+                let mut tabstrip = tabstrip_clone.lock().unwrap();
+                if tabstrip.should_render() {
+                    let tabstrip_y = titlebar_height(scale);
+                    tabstrip.handle_mouse_move(x, y, scale, tabstrip_y);
+                }
                 EventResponse::Redraw
             }
 
@@ -212,6 +252,10 @@ fn main() -> Result<()> {
             } => {
                 if button == lumen_ui::MouseButton::Left {
                     let mut titlebar = titlebar_clone.lock().unwrap();
+                    let mut tabstrip = tabstrip_clone.lock().unwrap();
+
+                    let show_tabstrip = tabstrip.should_render();
+                    let tabstrip_y = titlebar_height(scale);
 
                     if pressed {
                         if let Some(action) = titlebar.handle_mouse_down(x, y, scale) {
@@ -233,6 +277,10 @@ fn main() -> Result<()> {
                                 }
                             }
                         }
+
+                        if show_tabstrip {
+                            let _ = tabstrip.handle_mouse_down(x, y, scale, tabstrip_y);
+                        }
                     } else if let Some(action) = titlebar.handle_mouse_up(x, y, scale) {
                         match action {
                             TitlebarAction::Close => {
@@ -247,6 +295,17 @@ fn main() -> Result<()> {
                             }
                             _ => {}
                         }
+                    } else if show_tabstrip {
+                        if let Some(action) = tabstrip.handle_mouse_up(x, y, scale, tabstrip_y) {
+                            match action {
+                                TabStripAction::Activate(idx) => {
+                                    tabstrip.apply_action(TabStripAction::Activate(idx));
+                                }
+                                TabStripAction::Close(idx) => {
+                                    tabstrip.apply_action(TabStripAction::Close(idx));
+                                }
+                            }
+                        }
                     }
                     EventResponse::Redraw
                 } else {
@@ -254,14 +313,22 @@ fn main() -> Result<()> {
                 }
             }
 
-            WindowEvent::KeyboardInput { pressed, .. } => {
-                if pressed {
-                    // 简化：任意按键退出（待完善键盘处理）
-                    tracing::info!("Key pressed, exiting");
-                    EventResponse::Exit
-                } else {
-                    EventResponse::Continue
+            WindowEvent::KeyboardInput { pressed, key } => {
+                if !pressed {
+                    return EventResponse::Continue;
                 }
+
+                // 仅处理按下事件的快捷键
+                if let Some(action) = match_keybinding_action(&key, &keybindings) {
+                    match action {
+                        UiAction::QuitWindow => {
+                            tracing::info!("Keybinding triggered: quit.window");
+                            return EventResponse::Exit;
+                        }
+                    }
+                }
+
+                EventResponse::Continue
             }
 
             _ => EventResponse::Continue,

@@ -22,7 +22,8 @@ fn scaled(value: f32, scale_factor: f32) -> f32 {
 
 /// 计算titlebar高度（物理像素）
 pub fn titlebar_height(scale_factor: f32) -> f32 {
-    scaled(TITLEBAR_HEIGHT, scale_factor)
+    // 对齐到整数物理像素，避免 HiDPI 下出现半像素导致文本/细线发糊
+    scaled(TITLEBAR_HEIGHT, scale_factor).round()
 }
 
 /// 窗口控制按钮类型

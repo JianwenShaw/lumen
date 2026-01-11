@@ -138,6 +138,7 @@ impl WindowBackend for WinitBackend {
             window: Arc<Window>,
             event_handler: Arc<Mutex<F>>,
             cursor_position: Arc<Mutex<(f64, f64)>>,
+            modifiers: Modifiers,
         }
 
         impl<F> ApplicationHandler for AppHandler<F>
@@ -155,6 +156,16 @@ impl WindowBackend for WinitBackend {
                 event: WinitWindowEvent,
             ) {
                 let custom_event = match event {
+                    WinitWindowEvent::ModifiersChanged(m) => {
+                        // winit 的 ModifiersState 可直接取当前状态
+                        self.modifiers = Modifiers {
+                            ctrl: m.state().control_key(),
+                            shift: m.state().shift_key(),
+                            alt: m.state().alt_key(),
+                            logo: m.state().super_key(),
+                        };
+                        None
+                    }
                     WinitWindowEvent::Resized(size) => Some(WindowEvent::Resized {
                         width: size.width,
                         height: size.height,
@@ -189,10 +200,26 @@ impl WindowBackend for WinitBackend {
                     }
 
                     WinitWindowEvent::KeyboardInput { event, .. } => {
-                        // 简化的键盘处理，后续需要完善
+                        use winit::keyboard::{Key as WinitKey, NamedKey};
+
+                        let code = match &event.logical_key {
+                            WinitKey::Character(s) => s.chars().next().map(KeyCode::Character),
+                            WinitKey::Named(NamedKey::Enter) => Some(KeyCode::Enter),
+                            WinitKey::Named(NamedKey::Backspace) => Some(KeyCode::Backspace),
+                            WinitKey::Named(NamedKey::Tab) => Some(KeyCode::Tab),
+                            WinitKey::Named(NamedKey::Escape) => Some(KeyCode::Escape),
+                            WinitKey::Named(NamedKey::ArrowUp) => Some(KeyCode::Up),
+                            WinitKey::Named(NamedKey::ArrowDown) => Some(KeyCode::Down),
+                            WinitKey::Named(NamedKey::ArrowLeft) => Some(KeyCode::Left),
+                            WinitKey::Named(NamedKey::ArrowRight) => Some(KeyCode::Right),
+                            _ => None,
+                        };
+
+                        let Some(code) = code else { return; };
+
                         let key = Key {
-                            code: KeyCode::Enter, // 占位符
-                            modifiers: Modifiers::default(),
+                            code,
+                            modifiers: self.modifiers,
                         };
                         Some(WindowEvent::KeyboardInput {
                             key,
@@ -224,6 +251,7 @@ impl WindowBackend for WinitBackend {
             window,
             event_handler,
             cursor_position: Arc::new(Mutex::new((0.0, 0.0))),
+            modifiers: Modifiers::default(),
         };
 
         event_loop.run_app(&mut app)?;

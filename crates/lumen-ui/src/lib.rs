@@ -11,12 +11,17 @@ pub mod titlebar;
 pub mod window;
 
 // 重新导出
+pub use tabstrip::{
+    TABSTRIP_HEIGHT, Tab, TabStripAction, TabStripState, render_tabstrip_scaled, tabstrip_height,
+};
 pub use titlebar::{
     TITLEBAR_HEIGHT, TitlebarAction, TitlebarButton, TitlebarState, render_titlebar,
     render_titlebar_scaled, titlebar_height,
 };
 pub use window::WinitBackend;
 pub use winit::window::Window as WinitWindow;
+
+pub use input::{Action as UiAction, match_action as match_keybinding_action, normalize_keybinding_str};
 
 /// 窗口事件
 #[derive(Debug, Clone)]
